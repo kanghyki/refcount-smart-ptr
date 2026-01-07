@@ -1,21 +1,23 @@
 #ifndef INCLUDED_SMART_PTR_HPP
 #define INCLUDED_SMART_PTR_HPP
 
+#include <atomic>
+
 class counter {
   public:
     explicit counter() : m_count(0) {}
     ~counter() {}
 
-    void increase() { ++m_count; }
-    void decrease() { --m_count; }
+    void increase() { m_count.fetch_add(1, std::memory_order_relaxed); }
+    unsigned int decrease() { return m_count.fetch_sub(1, std::memory_order_acq_rel) - 1; }
 
-    unsigned int get() const { return m_count; }
+    unsigned int get() const { return m_count.load(std::memory_order_relaxed); }
 
   private:
     counter(const counter&);
     counter& operator=(const counter&);
 
-    unsigned int m_count;
+    std::atomic<unsigned int> m_count;
 };
 
 template <typename T> class smart_ptr {
@@ -37,8 +39,7 @@ template <typename T> class smart_ptr {
 
     ~smart_ptr() {
         if (m_counter != nullptr) {
-            m_counter->decrease();
-            if (m_counter->get() == 0) {
+            if (m_counter->decrease() == 0) {
                 delete m_counter;
                 delete m_ptr;
             }
@@ -46,9 +47,7 @@ template <typename T> class smart_ptr {
     }
 
     T* get() const { return m_ptr; }
-    unsigned int use_count() const {
-        return m_counter == nullptr ? 0 : m_counter->get();
-    }
+    unsigned int use_count() const { return m_counter == nullptr ? 0 : m_counter->get(); }
 
     T& operator*() { return *m_ptr; }
     T* operator->() { return m_ptr; }

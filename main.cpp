@@ -2,6 +2,8 @@
 
 #include <cassert>
 #include <iostream>
+#include <thread>
+#include <vector>
 
 namespace {
 
@@ -99,6 +101,27 @@ int main() {
         assert(sp1.use_count() == 1);
     }
     assert(Tracker::alive == 0);
+
+    {
+        // Multithreaded copy/destruction should keep ref-count consistent.
+        smart_ptr<int> sp(new int(123));
+        const int kThreads = 8;
+        const int kIters = 50000;
+        std::vector<std::thread> threads;
+        threads.reserve(kThreads);
+        for (int i = 0; i < kThreads; ++i) {
+            threads.push_back(std::thread([&sp]() {
+                for (int j = 0; j < kIters; ++j) {
+                    smart_ptr<int> local = sp;
+                    assert(*local == 123);
+                }
+            }));
+        }
+        for (int i = 0; i < kThreads; ++i) {
+            threads[i].join();
+        }
+        assert(sp.use_count() == 1);
+    }
 
     std::cout << "All tests passed." << std::endl;
     return 0;
